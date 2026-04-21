@@ -1,0 +1,10 @@
+FROM alpine:latest
+
+# Install make for the test target
+RUN apk add --no-cache make
+
+WORKDIR /app
+
+# The volume mount in compose.yml will handle the code,
+# but we set the default command to run the tests.
+CMD ["make", "test"]

@@ -1,0 +1,26 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+.env
+
+# Vim
+*.swp
+*.swo
+*.swn
+*~
+[._]*.s[a-v][a-z]
+[._]sw[a-p]
+Session.vim
+.netrwhist
+
+# AI tools
+GEMINI.local.md
+CONVERSATION_HISTORY.md
+implementation_plan.md
+task.md
+walkthrough.md

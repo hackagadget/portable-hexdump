@@ -1,0 +1,316 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2024-2026 Stephen J. Kiernan
+# SPDX-License-Identifier: MIT
+#
+# NAME
+#      portable-hexdump -- a portable Bourne shell hex dumper
+#
+# SYNOPSIS
+#      portable-hexdump [-C] [-h | --help] [--man] [--version]
+#                       [-w width] [-s offset] [-n length]
+#                       [--color[=light|dark]]
+#
+# DESCRIPTION
+#      portable-hexdump reads data from standard input and displays it in a
+#      canonical hex+ASCII format. It is designed for restricted POSIX 
+#      environments where utilities like 'od' or 'xxd' are missing.
+#
+#      The output consists of:
+#      1.  The byte offset in hexadecimal.
+#      2.  Width-specific space-separated hex bytes
+#      3.  The ASCII representation enclosed in '|' characters.
+#
+# OPTIONS
+#      -C
+#              Canonical hex+ASCII display (default; for compatibility).
+#
+#      -h, --help
+#              Display brief usage summary and exit.
+#
+#      --man
+#              Display the manual page and exit.
+#
+#      --version
+#              Display version information and exit.
+#
+#      -w width
+#              Number of bytes per line (default: 16).
+#
+#      -s offset
+#              Bytes to skip (default: 0).
+#
+#      -n length
+#              Bytes to read (default: EOF).
+#
+#      --color[=theme]
+#              Enable ANSI color output. Theme may be 'dark' or 'light'.
+#              'dark' (default): Bold Green data, Yellow non-printables.
+#              'light': Dark Blue data, Magenta non-printables.
+#
+# REQUIREMENTS
+#      This script requires the following POSIX utilities:
+#      sed, tr, dd, printf
+#
+#      All of these are typically available even in minimal rescue
+#      environments and POSIX-compliant shells.
+#
+# HISTORY
+#      Originally developed in 2024 as a survival tool for minimal
+#      POSIX-compliant environments and recovery shells.
+#
+
+VERSION="1.0.0"
+
+do_colors=:
+do_input="safe_input"
+skip=0
+width=16
+theme="dark"
+count=""
+
+# ANSI Colors
+C_RST="" # Reset
+C_VAL="" # Printable
+C_NON="" # Non-printable/Null
+
+Error()
+{
+	echo ERROR: "$@" >&2
+	exit 1
+}
+
+version()
+{
+	echo "portable-hexdump version $VERSION"
+	exit 0
+}
+
+usage()
+{
+	sed -n '/SYNOPSIS/,/DESCRIPTION/p' "$0" | \
+	sed -e '/SYNOPSIS/d' -e '/DESCRIPTION/d; s/^#//' \
+	    -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' | \
+	sed -e '1s/^/Usage: /' -e '2,$s/^/       /'
+	exit "${1:-0}"
+}
+
+manpage()
+{
+	# Skip shebang and SPDX, start at NAME, stop at first non-comment
+	sed -n '/NAME/,$ { /^#/p; /^#/!q; }' "$0" | sed 's/^# \{0,1\}//' | \
+	"${PAGER:-more}"
+	exit 0
+}
+
+isnumber() {
+	case "$1" in
+	''|*[!0-9]*) return 1 ;;
+	*) return 0 ;;
+	esac
+}
+
+safe_input() {
+	# We use 'tr' to make the stream safe for shell variables:
+	# \000 (null) -> \377
+	# \n (newline) -> \376
+	tr '\000\n' '\377\376'
+}
+
+pre_dd() {
+	# shellcheck disable=SC2086
+	dd skip="$skip" $count bs=1 2>/dev/null | safe_input
+}
+
+check_tools() {
+	for t in "$@"
+	do
+		command -v "$t" >/dev/null 2>&1 || \
+		Error "Required utility '$t' not found"
+	done
+}
+
+check_colors() {
+	case "$1" in
+	*dark*|default) theme="dark"; return ;;
+	*light*) theme="light"; return ;;
+	esac
+	Error "Invalid color theme: $1"
+}
+
+init_colors() {
+	ESC=$(printf "\033")
+
+        C_RST="${ESC}[0m"
+
+        case "$theme" in
+	light)
+		# Light Mode: Dark Blue and Magenta
+		C_VAL="${ESC}[0;34m" # Dark Blue
+		C_NON="${ESC}[0;35m" # Magenta
+		;;
+	*)
+		# Dark Mode: Green and Yellow
+		C_VAL="${ESC}[1;32m" # Bold Green
+		C_NON="${ESC}[0;33m" # Standard Yellow
+		;;
+	esac
+}
+
+init_padding() {
+	need=$1
+	i=0
+
+	hex_padding=""
+	asc_padding=""
+	while [ "$i" -lt "$need" ]; do
+		hex_padding="$hex_padding   "
+		asc_padding="$asc_padding "
+		i=$((i + 1))
+	done
+}
+
+while test $# -gt 0
+do
+	case "$1" in
+	# Canonical hex+ASCII display (for compatibility)
+	-C) ;;
+
+	# Colors
+	--color) do_colors= ;;
+	--color=*)
+		check_colors "${1#--color=}"
+		do_colors=
+		;;
+
+	# Help flag
+	-h|--help) usage ;;
+
+	# Display man page
+	--man) manpage ;;
+
+	# Number of bytes to read
+	-n|--length)
+		test $# -gt 1 || Error "Invalid number of arguments"
+		case "$2" in
+		[Ee][Oo][Ff]) ;; # Allow for the documented default
+		*)
+			isnumber "$2" || usage
+			count="count=$2"
+			do_input="pre_dd"
+			;;
+		esac
+		shift
+		;;
+
+	# Number of bytes to skip
+	-s|--skip)
+		test $# -gt 1 || Error "Invalid number of arguments"
+		isnumber "$2" || usage
+		skip="$2"
+		do_input="pre_dd"
+		shift
+		;;
+
+	# Number of bytes to display per line
+	-w|--width)
+		test $# -gt 1 || Error "Invalid number of arguments"
+		isnumber "$2" || usage
+		width="$2"
+		shift
+		;;
+
+	# Display version information
+	--version) version ;;
+
+	# Flag to indicate argument processing should end
+	--) shift; break ;;
+
+	# Invalid/unrecognized flags are an error
+	-*) Error "Unrecognized flag: $1" ;;
+
+	# Any non-flag argument ends processing
+	*) break ;;
+	esac
+	shift
+done
+
+# We do not (yet) support file arguments
+test $# -eq 0 || Error "File arguments are not supported"
+
+# Check for required tools
+check_tools dd printf sed tr
+
+# Make sure we don't have locale issues
+export LC_ALL=C
+
+# Initialize colors, if enabled
+$do_colors init_colors
+
+# Padding for hex column: 3 characters per byte (e.g., "00 ")
+hex_pad=$((width * 3))
+
+# Calculate alignment for the first line
+padding_needed=$(( skip % width ))
+
+# Initialize the lines with spaces for skipped bytes on the first line
+init_padding "$padding_needed"
+initial_padding="$hex_padding"
+hex_line="$hex_padding"
+asc_line="$asc_padding"
+
+offset=$skip
+$do_input | {
+line_byte_count=$padding_needed
+while :; do
+	# Read exactly one byte
+	b=$(dd bs=1 count=1 2>/dev/null; echo "x")
+	# Strip the dummy "x" added by echo to see if dd actually got data
+	byte="${b%x}"
+
+	# If byte is truly empty, we reached EOF
+	test -z "$byte" && break
+
+	# Handle our translated placeholders
+	if [ "$byte" = "$(printf '\377')" ]; then
+		hex_val="00"; asc_val="."
+		color="$C_NON"
+	elif [ "$byte" = "$(printf '\376')" ]; then
+		hex_val="0a"; asc_val="."
+		color="$C_NON"
+	else
+		hex_val=$(printf '%02x' "'$byte")
+		val=$(printf '%d' "'$byte")
+		if [ "$val" -ge 32 ] && [ "$val" -le 126 ]; then
+			asc_val="$byte"
+			color="$C_VAL"
+		else
+			asc_val="."
+			color="$C_NON"
+		fi
+	fi
+
+	hex_line="$hex_line$color$hex_val$C_RST "
+	asc_line="$asc_line$color$asc_val$C_RST"
+	offset=$((offset + 1))
+	line_byte_count=$((line_byte_count + 1))
+
+	if [ $((offset % width)) -eq 0 ]; then
+		printf "%08x  %-*s  |%s|\n" $((offset - width)) \
+		    "$hex_pad" "$hex_line" "$asc_line"
+		hex_line=""
+		asc_line=""
+		line_byte_count=0
+	fi
+done
+
+# Flush remaining buffer
+if [ -n "$hex_line" ] && [ "$hex_line" != "$initial_padding" ]; then
+	row_addr=$(( (offset / width) * width ))
+    
+	# Calculate how many visual spaces are needed
+	init_padding $(( width - line_byte_count ))
+
+	printf "%08x  %s%s  |%s%s|\n" "$row_addr" "$hex_line" "$hex_padding" \
+	    "$asc_line" "$asc_padding"
+fi
+}

@@ -1,0 +1,84 @@
+.Dd April 21, 2026
+.Dt PORTABLE-HEXDUMP 1
+.Os
+.Sh NAME
+.Nm portable-hexdump
+.Nd a portable Bourne shell hex dumper
+.Sh SYNOPSIS
+.Nm
+.Op Fl C
+.Op Fl h | -help
+.Op Fl -man
+.Op Fl -version
+.Op Fl w Ar width
+.Op Fl s Ar offset
+.Op Fl n Ar length
+.Op Fl -color Ns Op = Ns Ar theme
+.Sh DESCRIPTION
+The
+.Nm
+utility reads data from standard input and displays it in a canonical hex+ASCII format.
+It is designed for restricted POSIX environments where utilities like
+.Xr od 1
+or
+.Xr xxd 1
+are missing.
+.Pp
+The output consists of:
+.Bl -enum -offset indent
+.It
+The byte offset in hexadecimal.
+.It
+Width-specific space-separated hex bytes.
+.It
+The ASCII representation enclosed in '|' characters.
+.El
+.Sh OPTIONS
+.Bl -tag -width indent
+.It Fl C
+Canonical hex+ASCII display.
+This is the default and only supported format; provided for compatibility with standard
+.Xr hexdump 1 .
+.It Fl h , -help
+Display a brief usage summary and exit.
+.It Fl -man
+Display this manual page and exit.
+.It Fl -version
+Display version information and exit.
+.It Fl w Ar width
+Number of bytes per line (default: 16).
+.It Fl s Ar offset
+Number of bytes to skip from the beginning of input (default: 0).
+.It Fl n Ar length
+Number of bytes to read from input (default: until EOF).
+.It Fl -color Ns Op = Ns Ar theme
+Enable ANSI color output.
+The
+.Ar theme
+may be
+.Cm light
+or
+.Cm dark .
+The
+.Cm dark
+theme (default) uses bold green for printable data and yellow for non-printables.
+The
+.Cm light
+theme uses dark blue for printable data and magenta for non-printables.
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh REQUIREMENTS
+This script requires the following POSIX utilities:
+.Xr sed 1 ,
+.Xr tr 1 ,
+.Xr dd 1 ,
+.Xr printf 1 .
+.Sh HISTORY
+Originally developed in 2024 as a survival tool for minimal POSIX-compliant environments and recovery shells.
+.Sh AUTHORS
+.An Stephen J. Kiernan
+.Sh BUGS
+File arguments are not currently supported; input must be provided via standard input.
+.Pp
+Report bugs via GitHub.

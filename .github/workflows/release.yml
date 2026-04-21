@@ -1,0 +1,35 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Prepare Release Assets
+        run: |
+          VERSION=${GITHUB_REF_NAME}
+          TAR_NAME="portable-hexdump-${VERSION}.tar.gz"
+          tar -czf "${TAR_NAME}" portable-hexdump portable-hexdump.1 GNUmakefile BSDmakefile LICENSE README.md CHANGELOG.md
+          echo "TAR_NAME=${TAR_NAME}" >> $GITHUB_ENV
+
+      - name: Upload Release Assets
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            ${{ env.TAR_NAME }}
+            portable-hexdump
+            portable-hexdump.1
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
